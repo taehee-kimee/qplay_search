@@ -151,6 +151,36 @@ body {
     border-radius: 0;
     transition: all 0.3s ease;
     cursor: pointer;
+    position: relative; /* 🚩 신고 버튼(.flag-btn) 우상단 고정 기준 */
+}
+
+/* 오답 신고 버튼 (검색 결과 카드 우상단, 작게) */
+.flag-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: none;
+    border: 1px solid #e0e0e0;
+    border-radius: 0;
+    color: #999999;
+    font-size: 0.85em;
+    line-height: 1;
+    padding: 5px 8px;
+    cursor: pointer;
+    transition: color 0.2s ease, border-color 0.2s ease;
+    z-index: 1;
+}
+
+.flag-btn:hover {
+    color: #e74c3c;
+    border-color: #e74c3c;
+}
+
+.flag-btn.flagged {
+    color: #27ae60;
+    border-color: #27ae60;
+    cursor: default;
+    font-size: 0.78em;
 }
 
 .result-item:hover {
