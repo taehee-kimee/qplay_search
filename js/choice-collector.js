@@ -21,7 +21,15 @@
 
     function normalizeText(text) {
         if (!text) return '';
-        return String(text)
+        var s = String(text);
+        // OCR 후처리 (2): 한자를 지우기 전에 한글 읽기로 치환한다.
+        // 아래 [^...] 필터가 한자를 통째로 지워 "廣州의 독음은?"과 "乖愎의 독음은?"이
+        // 같은 키("의독음은")로 뭉개지던 것을 막는다. OCR 쪽·족보 쪽 질문이 모두 이 함수를
+        // 거치므로 양쪽 다 읽기로 바뀐다. 사전에 없는 한자는 그대로 두고 아래에서 제외된다.
+        if (typeof window !== 'undefined' && window.OcrPostproc && window.OcrPostproc.hanjaToReading) {
+            s = window.OcrPostproc.hanjaToReading(s);
+        }
+        return s
             .replace(/\|/g, 'l')
             .replace(/`/g, "'")
             .replace(/~/g, '-')
@@ -171,10 +179,25 @@
     function extractNumberedChoices(text) {
         // 번호 뒤 구분자는 . ) , 모두 허용 (OCR이 점을 쉼표로 읽는 경우)
         const plain = collectChoices(text, /(?<!\d)([1-4])\s*[.),]\s*(\D{1,30}?)\s*(?=(?<!\d)[1-4]\s*[.),]|$)/g);
-        if (Object.keys(plain.choices).length >= 2) return plain;
-        // 보기에 숫자가 들어간 경우 ("1. 1972 뮌헨 2. 1984 LA"): 번호 앞에 공백이 있을 때만 번호로 본다
-        const withDigits = collectChoices(text, /(?:^|\s)([1-4])\s*[.),]\s*(.{1,30}?)\s*(?=\s[1-4]\s*[.),]|$)/g);
-        return Object.keys(withDigits.choices).length > Object.keys(plain.choices).length ? withDigits : plain;
+        let base = plain;
+        if (Object.keys(plain.choices).length < 2) {
+            // 보기에 숫자가 들어간 경우 ("1. 1972 뮌헨 2. 1984 LA"): 번호 앞에 공백이 있을 때만 번호로 본다
+            const withDigits = collectChoices(text, /(?:^|\s)([1-4])\s*[.),]\s*(.{1,30}?)\s*(?=\s[1-4]\s*[.),]|$)/g);
+            base = Object.keys(withDigits.choices).length > Object.keys(plain.choices).length ? withDigits : plain;
+        }
+        // OCR 후처리 (1): 번호 마커(1~4)로 번호→텍스트 매핑을 다시 묶는다 (prototype.py parse_options).
+        // "1. 기름 3. 설탕 2. 소금 4. 식초"처럼 세로 칸이 섞여 읽혀도 번호대로 정렬된다.
+        // 1~4가 모두 또렷이 읽혔을 때만 보정하고, 본문/보기 경계(firstIndex)는 기존 값을 쓴다.
+        if (typeof window !== 'undefined' && window.OcrPostproc && window.OcrPostproc.parseOptions) {
+            const po = window.OcrPostproc.parseOptions(text);
+            if (po.opts && po.opts.every(o => o && o.length)) {
+                const corrected = {};
+                for (let i = 0; i < 4; i++) corrected[i + 1] = fixSpacing(po.opts[i], 2);
+                const firstIndex = base.firstIndex >= 0 ? base.firstIndex : text.search(/(?<!\d)[1-4]\s*[.),]/);
+                return { choices: corrected, firstIndex };
+            }
+        }
+        return base;
     }
 
     function collectChoices(text, re) {

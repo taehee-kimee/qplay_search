@@ -2355,12 +2355,12 @@ async function captureAndOCRWithWorker(isAutoMode = false) {
 
                     let cleanedText = event.data.text.trim().replace(/\s+/g, ' ').replace(/\n/g, ' ');
 
+                    // OCR 후처리: 한자 → 한글 읽기 치환 (특수문자 제거로 한자가 공백으로 지워지기 전에 먼저)
+                    cleanedText = postProcessOCRText(cleanedText);
+
                     // 특수문자 제거 (한글, 영문, 숫자, 기본 구두점만 유지)
                     cleanedText = cleanedText.replace(/[^가-힣a-zA-Z0-9\s?.,!;:()[\]{}』」]/g, ' ');
                     cleanedText = cleanedText.replace(/\s+/g, ' ').trim();
-
-                    // OCR 후처리: 한자 → 한글 변환
-                    cleanedText = postProcessOCRText(cleanedText);
 
                     // 음독 문제 감지
                     const isPronunciationQuestion = cleanedText.includes('음독') ||
@@ -2544,12 +2544,12 @@ async function captureAndOCRLegacy(isAutoMode = false) {
         // 텍스트 정리
         let cleanedText = text.trim().replace(/\s+/g, ' ').replace(/\n/g, ' ');
 
+        // OCR 후처리: 한자 → 한글 읽기 치환 (특수문자 제거로 한자가 공백으로 지워지기 전에 먼저)
+        cleanedText = postProcessOCRText(cleanedText);
+
         // 특수문자 제거 (한글, 영문, 숫자, 기본 구두점만 유지)
         cleanedText = cleanedText.replace(/[^가-힣a-zA-Z0-9\s?.,!;:()[\]{}』」]/g, ' ');
         cleanedText = cleanedText.replace(/\s+/g, ' ').trim();
-
-        // OCR 후처리: 한자 → 한글 변환
-        cleanedText = postProcessOCRText(cleanedText);
 
         // 음독 문제 감지
         const isPronunciationQuestion = cleanedText.includes('음독') ||
@@ -2630,7 +2630,14 @@ function postProcessOCRText(text) {
     // 한자가 없으면 즉시 반환 (성능 최적화)
     if (!hasHanja) return text;
 
-    // 일반적인 사자성어 한자 → 한글 음독 매핑
+    // OCR 후처리 (2): 한자를 '삭제'하지 않고 '한글 읽기'로 치환한다 (읽기 사전 1583자).
+    // 이 함수는 특수문자 제거(한자가 공백으로 지워짐)보다 먼저 호출되어야 한다.
+    // 사전에 없는 한자는 그대로 두고, 이후 검색 키 생성 단계에서 제외된다.
+    if (typeof window !== 'undefined' && window.OcrPostproc && window.OcrPostproc.hanjaToReading) {
+        return window.OcrPostproc.hanjaToReading(text);
+    }
+
+    // 폴백: 읽기 사전 모듈이 없을 때만 자주 나오는 사자성어 몇 개를 처리 (예전 동작)
     const hanjaToKorean = {
         '自業自得': '자업자득',
         '自業自破': '자업자파',
