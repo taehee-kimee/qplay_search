@@ -1932,6 +1932,13 @@ function initEventListeners() {
     const resultsDiv = document.getElementById('results');
     if (resultsDiv) {
         resultsDiv.addEventListener('click', function (e) {
+            // 🚩 오답 신고 버튼 → 신고 전송 (카드 복사 동작으로 번지지 않게 먼저 처리)
+            const flagBtn = e.target.closest('.flag-btn');
+            if (flagBtn) {
+                e.stopPropagation();
+                submitWrongAnswerReport(flagBtn);
+                return;
+            }
             // 🤖 AI 답 줄 → 누르면 그 답 복사 (자동복사 설정과 상관없이)
             const aiRow = e.target.closest('.ai-copyable');
             if (aiRow) {
@@ -3858,8 +3865,12 @@ function performSearch(resetDisplay = false) {
         const highlightedAnswer = highlightTextWithKeywords(fullAnswer, keywords.length > 0 ? keywords : [currentSearchTerm]);
         const answerEscaped = escapeHtml(fullAnswer);
 
+        // 🚩 오답 신고 버튼 (이 답이 틀렸을 때 누른다)
+        const flagBtnHtml = buildFlagButtonHtml(item.sheet || '', questionText, fullAnswer);
+
         html += `
                     <div class="result-item" data-answer="${answerEscaped.replace(/"/g, '&quot;')}">
+                        ${flagBtnHtml}
                         <div class="result-sheet">
                             <span class="sheet-tag">${escapeHtml(item.sheet || '알 수 없음')}</span>${item.collected ? '<span class="sheet-tag collected-tag" title="이 브라우저에서 직접 모은 문제">📥 내가 모은 문제</span>' : ''}${item.shared ? '<span class="sheet-tag collected-tag" title="다른 사용자가 최근 정답 화면에서 모은 문제 (밤에 족보에 정식으로 들어가기 전)">🆕 최근 수집</span>' : ''}${item.choiceFallback ? '<span class="sheet-tag collected-tag" title="문제가 가려져 보기로 찾은 결과">🔎 보기로 찾음</span>' : ''}
                         </div>
@@ -3972,6 +3983,94 @@ function escapeHtml(text) {
 // 정규식 이스케이프
 function escapeRegex(text) {
     return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+// ===== 오답 신고 (🚩) =====
+// 검색 결과에서 틀린 답을 보면 카드의 🚩 버튼으로 신고한다. 저장은 api/report.js (collect.js와 같은 Supabase).
+// 같은 문제 재신고는 localStorage(qplay:reported)로 막고, 서버도 (cat,질문) pending 중복을 거른다.
+const REPORT_ENDPOINT = 'https://qplay-search.vercel.app/api/report';
+const REPORTED_KEY = 'qplay:reported';
+const REPORT_CLIENT_KEY = 'qplay:client-id'; // 수집기(choice-collector.js)와 같은 client id를 공유한다
+
+function reportCompact(s) { return String(s || '').replace(/[^0-9A-Za-z가-힣]/g, ''); }
+
+// 이 브라우저의 client id (수집기와 공유). 없으면 만들어 저장.
+function reportClientId() {
+    try {
+        let id = localStorage.getItem(REPORT_CLIENT_KEY);
+        if (!id) {
+            id = (window.crypto && crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2)) + '';
+            localStorage.setItem(REPORT_CLIENT_KEY, id);
+        }
+        return id;
+    } catch (e) { return ''; }
+}
+
+// '카테고리compact|질문compact' — 재신고 방지용 키
+function reportKeyFor(cat, question) { return reportCompact(cat) + '|' + reportCompact(question); }
+
+function readReportedSet() {
+    try { return new Set(JSON.parse(localStorage.getItem(REPORTED_KEY) || '[]')); } catch (e) { return new Set(); }
+}
+function isReported(key) { return readReportedSet().has(key); }
+function markReported(key) {
+    try {
+        const set = readReportedSet();
+        set.add(key);
+        localStorage.setItem(REPORTED_KEY, JSON.stringify([...set].slice(-500))); // 최근 500개만 유지
+    } catch (e) { /* 저장 불가(사생활 보호 모드 등) */ }
+}
+
+// escapeHtml은 따옴표를 바꾸지 않으므로 속성값엔 "만 한 번 더 바꿔 준다
+function attrEscape(s) { return escapeHtml(String(s == null ? '' : s)).replace(/"/g, '&quot;'); }
+
+// 결과 카드 우상단에 들어갈 🚩 신고 버튼 HTML
+function buildFlagButtonHtml(cat, question, answer) {
+    const key = reportKeyFor(cat, question);
+    const done = isReported(key);
+    return `<button type="button" class="flag-btn${done ? ' flagged' : ''}"`
+        + ` data-cat="${attrEscape(cat)}" data-q="${attrEscape(question)}" data-a="${attrEscape(answer)}" data-key="${attrEscape(key)}"`
+        + ` title="${done ? '신고한 문제예요' : '이 답이 틀렸나요? 신고하기'}" aria-label="오답 신고">`
+        + `${done ? '✓ 신고됨' : '🚩'}</button>`;
+}
+
+// 같은 문제의 모든 카드 버튼을 '신고됨'으로 바꾼다 (중복 표시 대비)
+function markFlagButtonsDone(key) {
+    document.querySelectorAll('.flag-btn').forEach(b => {
+        if (b.getAttribute('data-key') === key && !b.classList.contains('flagged')) {
+            b.classList.add('flagged');
+            b.textContent = '✓ 신고됨';
+            b.title = '신고한 문제예요';
+        }
+    });
+}
+
+// 🚩 버튼 눌렀을 때: 서버로 신고 보내고 버튼을 '신고됨'으로 바꾼다
+async function submitWrongAnswerReport(btn) {
+    if (!btn || btn.classList.contains('flagged') || btn.dataset.sending === '1') return;
+    const cat = btn.getAttribute('data-cat') || '';
+    const question = btn.getAttribute('data-q') || '';
+    const answer = btn.getAttribute('data-a') || '';
+    const key = btn.getAttribute('data-key') || reportKeyFor(cat, question);
+    btn.dataset.sending = '1';
+    try {
+        const res = await fetch(REPORT_ENDPOINT, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ cat, question, answer, client: reportClientId() })
+        });
+        delete btn.dataset.sending;
+        if (res.ok) {
+            markReported(key);
+            markFlagButtonsDone(key);
+            showNotification('🚩 신고했어요. 확인해서 고칠게요!');
+        } else {
+            showNotification('신고 전송에 실패했어요. 잠시 후 다시 시도해주세요.');
+        }
+    } catch (e) {
+        delete btn.dataset.sending;
+        showNotification('신고 전송에 실패했어요. 인터넷 연결을 확인해주세요.');
+    }
 }
 
 // 카테고리 필터 UI 생성
