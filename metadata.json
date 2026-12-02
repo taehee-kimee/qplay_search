@@ -1,12 +1,12 @@
 {
   "version": "5.0",
   "type": "category_split",
-  "total_items": 100783,
+  "total_items": 101252,
   "categories": [
     {
       "id": "ox_xo",
       "name": "ox,xo",
-      "count": 28872,
+      "count": 28876,
       "file": "categories/ox_xo.csv"
     },
     {
@@ -18,7 +18,7 @@
     {
       "id": "ollaolla",
       "name": "올라올라(꼬로록)",
-      "count": 34711,
+      "count": 35176,
       "file": "categories/ollaolla.csv"
     },
     {
