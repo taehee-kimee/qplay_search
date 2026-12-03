@@ -1,12 +1,12 @@
 {
   "version": "5.0",
   "type": "category_split",
-  "total_items": 101665,
+  "total_items": 101997,
   "categories": [
     {
       "id": "ox_xo",
       "name": "ox,xo",
-      "count": 28923,
+      "count": 28986,
       "file": "categories/ox_xo.csv"
     },
     {
@@ -18,15 +18,15 @@
     {
       "id": "ollaolla",
       "name": "올라올라(꼬로록)",
-      "count": 35518,
+      "count": 35785,
       "file": "categories/ollaolla.csv"
     },
     {
       "id": "kkong",
       "name": "꽁꽁",
-      "count": 12978,
+      "count": 12980,
       "file": "categories/kkong.csv"
     }
   ],
-  "generated_at": "2026-12-02"
+  "generated_at": "2026-12-03"
 }
