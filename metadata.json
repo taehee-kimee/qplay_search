@@ -1,24 +1,24 @@
 {
   "version": "5.0",
   "type": "category_split",
-  "total_items": 107636,
+  "total_items": 107800,
   "categories": [
     {
       "id": "ox_xo",
       "name": "ox,xo",
-      "count": 29989,
+      "count": 29990,
       "file": "categories/ox_xo.csv"
     },
     {
       "id": "garoseseo",
       "name": "가로세로",
-      "count": 24339,
+      "count": 24357,
       "file": "categories/garosero.csv"
     },
     {
       "id": "ollaolla",
       "name": "올라올라(꼬로록)",
-      "count": 40328,
+      "count": 40473,
       "file": "categories/ollaolla.csv"
     },
     {
@@ -28,5 +28,5 @@
       "file": "categories/kkong.csv"
     }
   ],
-  "generated_at": "2026-12-24"
+  "generated_at": "2026-12-25"
 }
